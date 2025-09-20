@@ -1,5 +1,6 @@
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { z } from 'zod';
+import * as path from 'path';
 import { 
   readTool,
   editTool,
@@ -120,17 +121,36 @@ const analyzeCodebase = createStep({
         relevantFiles = targetFiles;
       } else {
         // Search for files related to the task
+        // Create a safe regex pattern from task keywords
+        const taskWords = task.split(' ')
+          .slice(0, 3)
+          .filter(word => word.length > 2) // Filter out short words
+          .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); // Escape regex special chars
+        
+        const searchPattern = taskWords.length > 0 ? taskWords.join('|') : 'function|class|export';
+        
         const searchResult = await grepTool.execute!({
           context: {
-            pattern: task.split(' ').slice(0, 3).join('|'), // Use first few words as search terms
+            pattern: searchPattern,
             path: projectPath,
             include: '*.{js,ts,jsx,tsx,py,java,go,rs}',
-            caseInsensitive: false
+            caseInsensitive: true
           },
           runtimeContext
-        }) as { matches: Array<{ file: string }> };
+        }) as { matches: number; results: string };
         
-        relevantFiles = [...new Set(searchResult.matches.map(m => m.file))].slice(0, 10);
+        // Extract file paths from search results
+        if (searchResult.results && searchResult.results !== 'No matches found') {
+          const lines = searchResult.results.split('\n');
+          const filePaths = lines
+            .filter(line => line.endsWith(':') && !line.startsWith('  '))
+            .map(line => line.slice(0, -1))
+            .map(relativePath => path.resolve(projectPath, relativePath));
+          relevantFiles = [...new Set(filePaths)].slice(0, 10);
+        } else {
+          // Fallback to main files if no search results
+          relevantFiles = mainFiles.matches.slice(0, 10);
+        }
       }
 
       // 4. Check for dependencies

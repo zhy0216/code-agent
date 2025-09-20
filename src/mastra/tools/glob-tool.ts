@@ -3,6 +3,7 @@ import { createTool } from '@mastra/core/tools';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as glob from 'glob';
+import { extractToolParams }  from './utils';
 
 export const globTool = createTool({
   id: 'glob-search',
@@ -28,7 +29,9 @@ Examples:
   }),
 
   execute: async (params) => {
-    const { pattern, path: searchPath, ignoreCase } = params.context;
+    // Extract parameters using the utility function
+    const extractedParams = extractToolParams(params);
+    const { pattern, path: searchPath, ignoreCase } = extractedParams;
 
     if (!pattern || pattern.trim().length === 0) {
       throw new Error('Glob pattern is required');

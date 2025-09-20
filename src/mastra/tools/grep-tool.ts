@@ -3,6 +3,8 @@ import { createTool } from '@mastra/core/tools';
 import * as fs from 'fs';
 import * as path from 'path';
 import { exec } from 'child_process';
+import { extractToolParams }  from './utils';
+
 
 export const grepTool = createTool({
   id: 'grep-search',
@@ -28,9 +30,9 @@ Examples:
   }),
 
   execute: async (params) => {
-    // Extract from context if available, otherwise use direct params
-    const context = params.context;
-    const { pattern, path: searchPath, include, caseInsensitive } = context;
+    // Extract parameters using the utility function
+    const extractedParams = extractToolParams(params);
+    const { pattern, path: searchPath, include, caseInsensitive } = extractedParams;
 
     if (!pattern || pattern.trim().length === 0) {
       throw new Error('Search pattern is required');
@@ -44,7 +46,7 @@ Examples:
     }
 
     return new Promise((resolve, reject) => {
-      // Build ripgrep command
+      // Build ripgrep command with proper escaping
       const args = ['-n', '--color', 'never'];
       
       if (caseInsensitive) {
@@ -52,10 +54,26 @@ Examples:
       }
       
       if (include) {
-        args.push('--glob', include);
+        // For ripgrep, use --type-add and --type, or use multiple --glob patterns
+        // Split the include pattern if it contains braces
+        if (include.includes('{') && include.includes('}')) {
+          // Handle brace expansion like *.{js,ts,jsx,tsx}
+          const basePattern = include.split('{')[0];
+          const extensions = include.match(/\{([^}]+)\}/)?.[1].split(',') || [];
+          for (const ext of extensions) {
+            args.push('--glob');
+            args.push(`${basePattern}${ext.trim()}`);
+          }
+        } else {
+          args.push('--glob');
+          args.push(include);
+        }
       }
 
-      args.push(pattern, resolvedPath);
+      // Escape the pattern to prevent shell injection
+      const escapedPattern = pattern.replace(/'/g, "'\"'\"'");
+      args.push(`'${escapedPattern}'`);
+      args.push(`'${resolvedPath}'`);
 
       // Try to use ripgrep, fall back to grep
       const rgCommand = `rg ${args.join(' ')}`;
@@ -66,9 +84,11 @@ Examples:
           const grepArgs = ['-rn'];
           if (caseInsensitive) grepArgs.push('-i');
           if (include) {
-            grepArgs.push('--include', include);
+            grepArgs.push('--include');
+            grepArgs.push(include);
           }
-          grepArgs.push(pattern, resolvedPath);
+          grepArgs.push(`'${escapedPattern}'`);
+          grepArgs.push(`'${resolvedPath}'`);
 
           exec(`grep ${grepArgs.join(' ')}`, { maxBuffer: 1024 * 1024 * 10 }, (grepError, grepStdout, grepStderr) => {
             if (grepError && grepError.code !== 1) {
