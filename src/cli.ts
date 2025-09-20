@@ -3,7 +3,7 @@
 import { parseArgs } from "util";
 import { existsSync, statSync } from "fs";
 import { resolve } from "path";
-import { codeAgent } from "./mastra/agents/code-agent";
+import { mastra } from "./mastra";
 
 // Parse command line arguments
 const { values, positionals } = parseArgs({
@@ -114,27 +114,106 @@ async function main() {
     console.log(`📋 Task: ${initialTask}`);
     console.log("⏳ Processing...\n");
 
-    // Execute the task with the code agent
-    console.log("🔄 Calling codeAgent.generateVNext()...");
+    // Execute the task with the code workflow
+    console.log("🔄 Executing code workflow...");
+    
+    // Prepare workflow input
+    const workflowInput = {
+      task: initialTask,
+      projectPath: absolutePath,
+      maxRetries: 3,
+      skipTests: false,
+    };
     
     // Add timeout to prevent hanging
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('Agent call timed out after 5 minutes')), 5 * 60 * 1000);
+      setTimeout(() => reject(new Error('Workflow execution timed out after 10 minutes')), 10 * 60 * 1000);
     });
     
-    const result = await Promise.race([
-      codeAgent.generateVNext(initialTask),
-      timeoutPromise
-    ]) as any;
-    console.log("✅ Agent response received");
+    // Get the workflow from Mastra instance
+    const workflow = mastra.getWorkflow('codeWorkflow');
+    const run = await workflow.createRunAsync();
     
-    console.log("🎯 Code Agent Response:");
+    const result = await Promise.race([
+      run.start({ inputData: workflowInput }),
+      timeoutPromise
+    ]) as {
+      status: 'success' | 'failed' | 'suspended';
+      result?: {
+        success: boolean;
+        message: string;
+        modifiedFiles: string[];
+        newFiles: string[];
+        testResults: {
+          testsRun: number;
+          testsPassed: number;
+          testsFailed: number;
+        };
+        retryCount: number;
+        fixesApplied: Array<{
+          file: string;
+          error: string;
+          fix: string;
+        }>;
+      };
+      error?: any;
+    };
+    console.log("✅ Workflow execution completed");
+    
+    // Display workflow results
+    console.log("🎯 Code Workflow Results:");
     console.log("=" .repeat(50));
-    console.log(result.text || result);
+    
+    if (result.status === 'success' && result.result) {
+      const workflowResult = result.result;
+      
+      if (workflowResult.success) {
+        console.log("✅ Task completed successfully!");
+        console.log(`📝 Message: ${workflowResult.message}`);
+        
+        if (workflowResult.modifiedFiles.length > 0) {
+          console.log(`\n📄 Modified files (${workflowResult.modifiedFiles.length}):`);
+          workflowResult.modifiedFiles.forEach((file: string) => console.log(`  - ${file}`));
+        }
+        
+        if (workflowResult.newFiles.length > 0) {
+          console.log(`\n📄 New files (${workflowResult.newFiles.length}):`);
+          workflowResult.newFiles.forEach((file: string) => console.log(`  - ${file}`));
+        }
+        
+        if (workflowResult.testResults.testsRun > 0) {
+          console.log(`\n🧪 Test Results:`);
+          console.log(`  - Tests run: ${workflowResult.testResults.testsRun}`);
+          console.log(`  - Tests passed: ${workflowResult.testResults.testsPassed}`);
+          console.log(`  - Tests failed: ${workflowResult.testResults.testsFailed}`);
+        }
+        
+        if (workflowResult.fixesApplied.length > 0) {
+          console.log(`\n🔧 Fixes applied (${workflowResult.fixesApplied.length}):`);
+          workflowResult.fixesApplied.forEach((fix: { file: string; error: string; fix: string }) => {
+            console.log(`  - ${fix.file}: ${fix.fix}`);
+          });
+        }
+      } else {
+        console.log("⚠️ Task completed with issues:");
+        console.log(`📝 Message: ${workflowResult.message}`);
+        
+        if (workflowResult.retryCount > 0) {
+          console.log(`🔄 Retry attempts made: ${workflowResult.retryCount}`);
+        }
+      }
+    } else if (result.status === 'failed') {
+      console.log("❌ Workflow execution failed:");
+      console.log(`📝 Error: ${result.error || 'Unknown error'}`);
+    } else if (result.status === 'suspended') {
+      console.log("⏸️ Workflow execution suspended:");
+      console.log("The workflow is waiting for manual intervention or additional input.");
+    }
+    
     console.log("=" .repeat(50));
 
   } catch (error) {
-    console.error("❌ Error running code agent:", error);
+    console.error("❌ Error running code workflow:", error);
     process.exit(1);
   }
 }

@@ -2,13 +2,14 @@
 import { Mastra } from '@mastra/core/mastra';
 import { PinoLogger } from '@mastra/loggers';
 import { LibSQLStore } from '@mastra/libsql';
-import { mergeWorkflow } from './workflows/merge-workflow';
+import { mergeWorkflow, codeWorkflow } from './workflows';
 import { mergeAgent } from './agents/merge-agent';
 import { codeAgent } from './agents/code-agent';
 
 export const mastra = new Mastra({
   workflows: { 
     mergeWorkflow,
+    codeWorkflow,
   },
   agents: { 
     mergeAgent,
