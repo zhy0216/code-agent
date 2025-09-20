@@ -28,6 +28,8 @@
     "@mastra/memory": "^0.15.0",
     "@openrouter/ai-sdk-provider": "^1.2.0",
     "@types/bun": "^1.2.21",
+    "diff": "^8.0.2",
+    "glob": "^11.0.3",
     "global": "^4.4.0",
     "simple-git": "^3.28.0",
     "zod": "^3.25.76"

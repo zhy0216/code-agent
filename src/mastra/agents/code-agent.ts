@@ -12,7 +12,6 @@ import { lspDiagnosticsTool } from "../tools/lsp-diagnostics-tool";
 import { lspHoverTool } from "../tools/lsp-hover-tool";
 import { testTool } from "../tools/test-tool";
 import { patchTool } from "../tools/patch-tool";
-import { projectTool, taskTool } from "../tools";
 
 // Configure OpenRouter provider
 const openrouter = createOpenRouter({
@@ -43,8 +42,6 @@ export const codeAgent = new Agent({
     - **listTool**: Directory listing with tree structure and ignore patterns
     - **globTool**: Pattern-based file matching with glob patterns
     - **webfetchTool**: Fetch web content with format conversion (text/html/markdown)
-    - **projectTool**: Manage projects in the Ant Colony system
-    - **taskTool**: Handle tasks and task management operations
     - **lspDiagnosticsTool**: Analyze files for syntax errors, type errors, and diagnostics
     - **lspHoverTool**: Get detailed symbol information and documentation at specific positions
     - **testTool**: Run tests using various frameworks (Jest, Vitest, Bun, Node.js, etc.)
@@ -125,7 +122,5 @@ export const codeAgent = new Agent({
     lspHoverTool,
     testTool,
     patchTool,
-    projectTool,
-    taskTool,
   },
 });
