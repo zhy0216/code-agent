@@ -1,5 +1,5 @@
 import { Agent } from "@mastra/core";
-import { openai } from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { readTool } from "../tools/read-tool";
 import { editTool } from "../tools/edit-tool";
 import { writeTool } from "../tools/write-tool";
@@ -13,6 +13,11 @@ import { lspHoverTool } from "../tools/lsp-hover-tool";
 import { testTool } from "../tools/test-tool";
 import { patchTool } from "../tools/patch-tool";
 import { projectTool, taskTool } from "../tools";
+
+// Configure OpenRouter provider
+const openrouter = createOpenRouter({
+  apiKey: process.env.OPENROUTER_API_KEY,
+});
 
 // Create and export the code agent using Mastra's Agent class
 export const codeAgent = new Agent({
@@ -106,7 +111,7 @@ export const codeAgent = new Agent({
     
     Always be helpful, precise, and proactive in solving coding problems while maintaining safety and code quality standards.
   `,
-  model: openai("gpt-4o"),
+  model: openrouter(process.env.CODE_MODEL!),
   tools: {
     readTool,
     editTool,

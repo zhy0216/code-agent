@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "dev": "mastra dev",
     "build": "mastra build",
-    "start": "mastra start"
+    "start": "mastra start",
+    "cli": "bun run src/cli.ts"
   },
   "keywords": [],
   "author": "",
