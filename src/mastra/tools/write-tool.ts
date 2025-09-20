@@ -24,8 +24,8 @@ Safety:
     content: z.string().describe('The content to write to the file'),
   }),
 
-  execute: async (params: any) => {
-    const { filePath, content } = params;
+  execute: async (params) => {
+    const { filePath, content } = params.context;
     let resolvedPath = filePath;
     if (!path.isAbsolute(filePath)) {
       resolvedPath = path.resolve(process.cwd(), filePath);

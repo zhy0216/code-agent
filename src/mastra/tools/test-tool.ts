@@ -36,7 +36,9 @@ Features:
   }),
 
   execute: async (params: any) => {
-    const { testPath, framework, watchMode, coverage, verbose, timeout } = params;
+    // Extract from context if available, otherwise use direct params
+    const context = params.context || params;
+    const { testPath, framework, watchMode, coverage, verbose, timeout } = context;
 
     let detectedFramework = framework;
     let testCommand = '';

@@ -26,8 +26,10 @@ Usage:
     limit: z.number().optional().describe('The number of lines to read (defaults to 2000)'),
   }),
 
-  execute: async (params: any) => {
-    const { filePath, offset = 0, limit = DEFAULT_READ_LIMIT } = params;
+  execute: async (params) => {
+    // Extract from context if available, otherwise use direct params
+    const context = params.context;
+    const { filePath, offset = 0, limit = DEFAULT_READ_LIMIT } = context;
     let resolvedPath = filePath;
     if (!path.isAbsolute(filePath)) {
       resolvedPath = path.resolve(process.cwd(), filePath);

@@ -27,8 +27,8 @@ Safety:
     replaceAll: z.boolean().optional().default(false).describe('Replace all occurrences of oldString (default false)'),
   }),
 
-  execute: async (params: any) => {
-    const { filePath, oldString, newString, replaceAll = false } = params;
+  execute: async (params) => {
+    const { filePath, oldString, newString, replaceAll = false } = params.context;
     if (oldString === newString) {
       throw new Error('oldString and newString must be different');
     }

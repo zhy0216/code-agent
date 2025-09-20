@@ -9,7 +9,6 @@ import { listTool } from "../tools/list-tool";
 import { globTool } from "../tools/glob-tool";
 import { webfetchTool } from "../tools/webfetch-tool";
 import { lspDiagnosticsTool } from "../tools/lsp-diagnostics-tool";
-import { lspHoverTool } from "../tools/lsp-hover-tool";
 import { testTool } from "../tools/test-tool";
 import { patchTool } from "../tools/patch-tool";
 

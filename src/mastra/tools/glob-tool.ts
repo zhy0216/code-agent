@@ -27,8 +27,8 @@ Examples:
     ignoreCase: z.boolean().optional().default(false).describe('Whether to ignore case in pattern matching'),
   }),
 
-  execute: async (params: any) => {
-    const { pattern, path: searchPath, ignoreCase } = params;
+  execute: async (params) => {
+    const { pattern, path: searchPath, ignoreCase } = params.context;
 
     if (!pattern || pattern.trim().length === 0) {
       throw new Error('Glob pattern is required');

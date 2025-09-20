@@ -27,8 +27,10 @@ Examples:
     caseInsensitive: z.boolean().optional().default(false).describe('Whether to perform case-insensitive search'),
   }),
 
-  execute: async (params: any) => {
-    const { pattern, path: searchPath, include, caseInsensitive } = params;
+  execute: async (params) => {
+    // Extract from context if available, otherwise use direct params
+    const context = params.context;
+    const { pattern, path: searchPath, include, caseInsensitive } = context;
 
     if (!pattern || pattern.trim().length === 0) {
       throw new Error('Search pattern is required');

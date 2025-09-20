@@ -38,12 +38,16 @@ Usage notes:
     description: z.string().describe('Clear, concise description of what this command does in 5-10 words'),
   }),
 
-  execute: async (params: any) => {
-    const { command, timeout: userTimeout, description } = params;
+  execute: async (params) => {
+    console.log('DEBUG: bashTool params received:', JSON.stringify(params, null, 2));
+    // Extract from context if available, otherwise use direct params
+    const context = params.context || params;
+    const { command, timeout: userTimeout, description } = context;
     const timeout = Math.min(userTimeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT);
 
     // Basic command validation
     if (!command || command.trim().length === 0) {
+      console.log('DEBUG: command is empty or undefined:', command);
       throw new Error('Command cannot be empty');
     }
 

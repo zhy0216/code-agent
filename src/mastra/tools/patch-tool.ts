@@ -49,8 +49,8 @@ Safety features:
     dryRun: z.boolean().optional().default(false).describe('Preview changes without actually applying them'),
   }),
 
-  execute: async (params: any) => {
-    const { patchText, createBackups, dryRun } = params;
+  execute: async (params) => {
+    const { patchText, createBackups, dryRun } = params.context;
 
     if (!patchText || patchText.trim().length === 0) {
       throw new Error('Patch text cannot be empty');

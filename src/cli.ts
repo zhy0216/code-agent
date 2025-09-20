@@ -14,11 +14,6 @@ const { values, positionals } = parseArgs({
       short: "h",
       default: false,
     },
-    interactive: {
-      type: "boolean",
-      short: "i",
-      default: false,
-    },
     task: {
       type: "string",
       short: "t",
@@ -42,7 +37,6 @@ Arguments:
 
 Options:
   -h, --help           Show this help message
-  -i, --interactive    Start interactive mode after initial task
   -t, --task <task>    Specific task to perform (optional)
   -m, --model <model>  Override the AI model to use
 
@@ -97,7 +91,7 @@ async function main() {
   }
 
   // Change to the target directory
-  process.chdir(absolutePath);
+  // process.chdir(absolutePath); // Temporarily disabled to debug tool issues
 
   try {
     let initialTask = taskFromArgs;
@@ -121,57 +115,12 @@ async function main() {
     console.log("⏳ Processing...\n");
 
     // Execute the task with the code agent
-    const result = await codeAgent.generate(initialTask);
+    const result = await codeAgent.generateVNext(initialTask);
     
     console.log("🎯 Code Agent Response:");
     console.log("=" .repeat(50));
     console.log(result.text);
     console.log("=" .repeat(50));
-
-    // Interactive mode
-    if (values.interactive) {
-      console.log("\n🔄 Entering interactive mode. Type 'exit' to quit.\n");
-      
-      const readline = await import("readline");
-      const rl = readline.createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-
-      const askQuestion = (question: string): Promise<string> => {
-        return new Promise((resolve) => {
-          rl.question(question, resolve);
-        });
-      };
-
-      while (true) {
-        try {
-          const userInput = await askQuestion("💬 What would you like me to do next? ");
-          
-          if (userInput.toLowerCase().trim() === 'exit') {
-            console.log("👋 Goodbye!");
-            break;
-          }
-
-          if (userInput.trim() === '') {
-            continue;
-          }
-
-          console.log("⏳ Processing...\n");
-          const interactiveResult = await codeAgent.generate(userInput);
-          
-          console.log("🎯 Code Agent Response:");
-          console.log("-" .repeat(50));
-          console.log(interactiveResult.text);
-          console.log("-" .repeat(50) + "\n");
-          
-        } catch (error) {
-          console.error("❌ Error:", error);
-        }
-      }
-
-      rl.close();
-    }
 
   } catch (error) {
     console.error("❌ Error running code agent:", error);

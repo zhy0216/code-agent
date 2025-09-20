@@ -7,6 +7,5 @@ export * from './list-tool';
 export * from './glob-tool';
 export * from './webfetch-tool';
 export * from './lsp-diagnostics-tool';
-export * from './lsp-hover-tool';
 export * from './test-tool';
 export * from './patch-tool';

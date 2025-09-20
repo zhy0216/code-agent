@@ -27,8 +27,8 @@ The tool will provide detailed diagnostic information including:
     includeWarnings: z.boolean().optional().default(true).describe('Whether to include warnings in addition to errors'),
   }),
 
-  execute: async (params: any) => {
-    const { filePath, includeWarnings } = params;
+  execute: async (params) => {
+    const { filePath, includeWarnings } = params.context;
 
     // Resolve absolute path
     const absolutePath = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);

@@ -55,8 +55,8 @@ Features:
     showHidden: z.boolean().optional().default(false).describe('Whether to show hidden files and directories'),
   }),
 
-  execute: async (params: any) => {
-    const { path: searchPath, ignore = [], showHidden = false } = params;
+  execute: async (params) => {
+    const { path: searchPath, ignore = [], showHidden = false } = params.context;
     
     const resolvedPath = searchPath ? path.resolve(searchPath) : process.cwd();
 

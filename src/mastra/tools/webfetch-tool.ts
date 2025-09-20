@@ -27,8 +27,8 @@ Security:
     timeout: z.number().optional().describe('Timeout in seconds (max 120, default 30)'),
   }),
 
-  execute: async (params: any) => {
-    const { url, format = 'text', timeout: userTimeout } = params;
+  execute: async (params) => {
+    const { url, format = 'text', timeout: userTimeout } = params.context;
 
     // Validate URL
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
