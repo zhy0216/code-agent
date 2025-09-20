@@ -115,11 +115,22 @@ async function main() {
     console.log("⏳ Processing...\n");
 
     // Execute the task with the code agent
-    const result = await codeAgent.generateVNext(initialTask);
+    console.log("🔄 Calling codeAgent.generateVNext()...");
+    
+    // Add timeout to prevent hanging
+    const timeoutPromise = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('Agent call timed out after 5 minutes')), 5 * 60 * 1000);
+    });
+    
+    const result = await Promise.race([
+      codeAgent.generateVNext(initialTask),
+      timeoutPromise
+    ]) as any;
+    console.log("✅ Agent response received");
     
     console.log("🎯 Code Agent Response:");
     console.log("=" .repeat(50));
-    console.log(result.text);
+    console.log(result.text || result);
     console.log("=" .repeat(50));
 
   } catch (error) {

@@ -41,7 +41,6 @@ export const codeAgent = new Agent({
     - **listTool**: Directory listing with tree structure and ignore patterns
     - **globTool**: Pattern-based file matching with glob patterns
     - **webfetchTool**: Fetch web content with format conversion (text/html/markdown)
-    - **lspDiagnosticsTool**: Analyze files for syntax errors, type errors, and diagnostics
     - **lspHoverTool**: Get detailed symbol information and documentation at specific positions
     - **testTool**: Run tests using various frameworks (Jest, Vitest, Bun, Node.js, etc.)
     - **patchTool**: Apply patches and diffs with precise line-by-line modifications
@@ -118,7 +117,6 @@ export const codeAgent = new Agent({
     globTool,
     webfetchTool,
     lspDiagnosticsTool,
-    lspHoverTool,
     testTool,
     patchTool,
   },
