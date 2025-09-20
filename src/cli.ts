@@ -91,7 +91,7 @@ async function main() {
   }
 
   // Change to the target directory
-  // process.chdir(absolutePath); // Temporarily disabled to debug tool issues
+  process.chdir(absolutePath); // Temporarily disabled to debug tool issues
 
   try {
     let initialTask = taskFromArgs;

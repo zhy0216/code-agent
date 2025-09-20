@@ -1,18 +1,6 @@
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { z } from 'zod';
-import * as path from 'path';
-import { 
-  readTool,
-  editTool,
-  writeTool,
-  bashTool,
-  grepTool,
-  listTool,
-  globTool,
-  lspDiagnosticsTool,
-  testTool,
-  patchTool
-} from '../tools';
+import { createCodeAgent } from '../agents/code-agent';
 
 // Schema for code modification task
 const codeTaskSchema = z.object({
@@ -73,10 +61,10 @@ const testResultSchema = z.object({
   testsFailed: z.number(),
 });
 
-// Step 1: Analyze the codebase and understand the task
+// Step 1: Analyze the codebase and understand the task using agent
 const analyzeCodebase = createStep({
   id: 'analyze-codebase',
-  description: 'Analyze the codebase structure and understand the task requirements',
+  description: 'Analyze the codebase structure and understand the task requirements using agent intelligence',
   inputSchema: codeTaskSchema,
   outputSchema: z.object({
     task: z.string(),
@@ -94,166 +82,117 @@ const analyzeCodebase = createStep({
     try {
       const { task, targetFiles, projectPath = '.' } = inputData;
       
-      console.log(`Analyzing codebase for task: ${task}`);
+      console.log(`Agent analyzing codebase for task: ${task}`);
 
-      // 1. Get overall project structure
-      const projectStructure = await listTool.execute!({
-        context: { 
-          path: projectPath,
-          showHidden: false
-        },
-        runtimeContext
-      }) as { files: string[], directories: string[] };
+      // Use agent to perform comprehensive codebase analysis
+      const analysisPrompt = `
+Analyze this codebase for the following task: "${task}"
 
-      // 2. Find main files (package.json, tsconfig.json, etc.)
-      const mainFiles = await globTool.execute!({
-        context: {
-          pattern: 'package.json',
-          path: projectPath,
-          ignoreCase: false
-        },
-        runtimeContext
-      }) as { matches: string[] };
+Project path: ${projectPath}
+Target files: ${targetFiles ? targetFiles.join(', ') : 'Not specified - please identify relevant files'}
 
-      // 3. If target files not specified, find relevant files based on task
-      let relevantFiles: string[] = [];
-      if (targetFiles && targetFiles.length > 0) {
-        relevantFiles = targetFiles;
-      } else {
-        // Search for files related to the task
-        // Create a safe regex pattern from task keywords
-        const taskWords = task.split(' ')
-          .slice(0, 3)
-          .filter(word => word.length > 2) // Filter out short words
-          .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); // Escape regex special chars
-        
-        const searchPattern = taskWords.length > 0 ? taskWords.join('|') : 'function|class|export';
-        
-        const searchResult = await grepTool.execute!({
-          context: {
-            pattern: searchPattern,
-            path: projectPath,
-            include: '*.{js,ts,jsx,tsx,py,java,go,rs}',
-            caseInsensitive: true
+Please perform a comprehensive analysis and provide the following information in JSON format:
+
+{
+  "codebaseStructure": {
+    "files": ["list of main files in the project"],
+    "directories": ["list of main directories"],
+    "mainFiles": ["package.json, tsconfig.json, etc."]
+  },
+  "relevantFiles": ["files most relevant to the task"],
+  "dependencies": ["key dependencies from package.json"],
+  "testSetup": {
+    "hasTests": boolean,
+    "testFramework": "jest|vitest|mocha|unknown",
+    "testCommand": "npm test or appropriate command"
+  },
+  "diagnostics": [
+    {
+      "file": "filename",
+      "severity": "error|warning",
+      "message": "diagnostic message",
+      "line": number
+    }
+  ]
+}
+
+Use your tools to:
+1. List the project structure
+2. Find and read configuration files (package.json, tsconfig.json, etc.)
+3. Search for files relevant to the task
+4. Check for test files and frameworks
+5. Run diagnostics on key files
+
+Provide only the JSON response, no additional text.`;
+
+      const codeAgent = createCodeAgent(projectPath);
+      const analysisResponse = await codeAgent.generateVNext(
+        analysisPrompt,
+        {
+          runtimeContext,
+          maxSteps: 10 // Allow multiple tool calls for comprehensive analysis
+        }
+      );
+
+      let analysisResult;
+      try {
+        // Try to parse the JSON response
+        const responseText = analysisResponse.text || '{}';
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        const jsonStr = jsonMatch ? jsonMatch[0] : '{}';
+        analysisResult = JSON.parse(jsonStr);
+      } catch (parseError) {
+        console.warn('Failed to parse agent analysis, using fallback structure:', parseError);
+        // Fallback structure
+        analysisResult = {
+          codebaseStructure: {
+            files: [],
+            directories: [],
+            mainFiles: []
           },
-          runtimeContext
-        }) as { matches: number; results: string };
-        
-        // Extract file paths from search results
-        if (searchResult.results && searchResult.results !== 'No matches found') {
-          const lines = searchResult.results.split('\n');
-          const filePaths = lines
-            .filter(line => line.endsWith(':') && !line.startsWith('  '))
-            .map(line => line.slice(0, -1))
-            .map(relativePath => path.resolve(projectPath, relativePath));
-          relevantFiles = [...new Set(filePaths)].slice(0, 10);
-        } else {
-          // Fallback to main files if no search results
-          relevantFiles = mainFiles.matches.slice(0, 10);
-        }
+          relevantFiles: targetFiles || [],
+          dependencies: [],
+          testSetup: {
+            hasTests: false,
+            testFramework: 'unknown',
+            testCommand: 'npm test'
+          },
+          diagnostics: []
+        };
       }
 
-      // 4. Check for dependencies
-      const packageJsonExists = mainFiles.matches.includes('package.json');
-      let dependencies: string[] = [];
-      if (packageJsonExists) {
-        const packageContent = await readTool.execute!({
-          context: { filePath: `${projectPath}/package.json` },
-          runtimeContext
-        }) as { content: string };
-        
-        try {
-          const packageJson = JSON.parse(packageContent.content);
-          dependencies = [
-            ...Object.keys(packageJson.dependencies || {}),
-            ...Object.keys(packageJson.devDependencies || {})
-          ];
-        } catch (e) {
-          console.warn('Failed to parse package.json');
-        }
-      }
-
-      // 5. Detect test setup
-      const testSetup = {
-        hasTests: false,
-        testFramework: undefined as string | undefined,
-        testCommand: undefined as string | undefined,
+      // Ensure all required fields exist with defaults
+      const safeAnalysisResult = {
+        codebaseStructure: {
+          files: analysisResult.codebaseStructure?.files || [],
+          directories: analysisResult.codebaseStructure?.directories || [],
+          mainFiles: analysisResult.codebaseStructure?.mainFiles || [],
+        },
+        relevantFiles: analysisResult.relevantFiles || targetFiles || [],
+        dependencies: analysisResult.dependencies || [],
+        testSetup: {
+          hasTests: analysisResult.testSetup?.hasTests || false,
+          testFramework: analysisResult.testSetup?.testFramework || 'unknown',
+          testCommand: analysisResult.testSetup?.testCommand || 'npm test',
+        },
+        diagnostics: analysisResult.diagnostics || []
       };
 
-      const testFiles = await globTool.execute!({
-        context: {
-          pattern: '**/*.{test,spec}.*',
-          path: projectPath,
-          ignoreCase: false
-        },
-        runtimeContext
-      }) as { matches: string[] };
-
-      if (testFiles.matches.length > 0) {
-        testSetup.hasTests = true;
-        
-        // Detect test framework
-        if (dependencies.includes('jest')) {
-          testSetup.testFramework = 'jest';
-          testSetup.testCommand = 'npm test';
-        } else if (dependencies.includes('vitest')) {
-          testSetup.testFramework = 'vitest';
-          testSetup.testCommand = 'npm run test';
-        } else if (dependencies.includes('mocha')) {
-          testSetup.testFramework = 'mocha';
-          testSetup.testCommand = 'npm test';
-        } else {
-          testSetup.testFramework = 'unknown';
-          testSetup.testCommand = 'npm test';
-        }
-      }
-
-      // 6. Run diagnostics on relevant files
-      const diagnostics: Array<{ file: string; severity: string; message: string; line?: number }> = [];
-      for (const file of relevantFiles.slice(0, 5)) { // Limit to first 5 files to avoid timeout
-        try {
-          const fileDiagnostics = await lspDiagnosticsTool.execute!({
-            context: { 
-              filePath: file,
-              includeWarnings: false
-            },
-            runtimeContext
-          }) as { diagnostics: Array<{ severity: string; message: string; line?: number }> };
-          
-          fileDiagnostics.diagnostics.forEach(diag => {
-            diagnostics.push({
-              file,
-              severity: diag.severity,
-              message: diag.message,
-              line: diag.line,
-            });
-          });
-        } catch (e) {
-          console.warn(`Failed to get diagnostics for ${file}:`, e);
-        }
-      }
+      console.log(`Agent analysis complete. Found ${safeAnalysisResult.relevantFiles.length} relevant files.`);
 
       return {
+        success: true,
+        data: 'safeAnalysisResultPath',
         task,
         projectPath,
         maxRetries: inputData.maxRetries,
         testCommand: inputData.testCommand,
         skipTests: inputData.skipTests,
-        analysisResult: {
-          codebaseStructure: {
-            files: projectStructure.files,
-            directories: projectStructure.directories,
-            mainFiles: mainFiles.matches,
-          },
-          relevantFiles,
-          dependencies,
-          testSetup,
-          diagnostics,
-        },
+        analysisResult: safeAnalysisResult,
       };
     } catch (error) {
-      console.error('Failed to analyze codebase:', error);
-      throw new Error(`Codebase analysis failed: ${error}`);
+      console.error('Failed to analyze codebase with agent:', error);
+      throw new Error(`Agent codebase analysis failed: ${error}`);
     }
   },
 });
@@ -290,144 +229,166 @@ const modifyCode = createStep({
       const newFiles: string[] = [];
       const changes: Array<{ file: string; operation: string; description: string }> = [];
 
-      console.log(`Performing code modifications for task: ${task}`);
+      console.log(`Performing code modifications for inputData:`, inputData);
 
-      // Create backup of existing files before modification
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupDir = `${projectPath}/.backup-${timestamp}`;
-      
-      await bashTool.execute!({
-        context: { 
-          command: `mkdir -p "${backupDir}"`,
-          description: 'Create backup directory',
-          timeout: 5000
-        },
-        runtimeContext
-      });
+      // Ask agent to create backups before modification
+      const backupPrompt = `
+Create a backup of the relevant files before making modifications.
 
-      for (const file of analysisResult.relevantFiles) {
-        try {
-          await bashTool.execute!({
-            context: { 
-              command: `cp "${file}" "${backupDir}/"`,
-              description: `Backup file ${file}`,
-              timeout: 5000
-            },
-            runtimeContext
-          });
-        } catch (e) {
-          console.warn(`Failed to backup ${file}:`, e);
+Project path: ${projectPath}
+Files to backup: ${analysisResult.relevantFiles.join(', ')}
+
+Create a timestamped backup directory and copy the files there.
+Use your bash tool to:
+1. Create a backup directory with timestamp
+2. Copy each relevant file to the backup directory
+
+Return "BACKUP_COMPLETE" when done, or "BACKUP_FAILED" if there were issues.`;
+
+      try {
+        const codeAgent = createCodeAgent(projectPath);
+        const backupResponse = await codeAgent.generateVNext(
+          backupPrompt,
+          {
+            runtimeContext,
+            maxSteps: 5
+          }
+        );
+        
+        const backupResult = backupResponse.text || '';
+        if (!backupResult.includes('BACKUP_COMPLETE')) {
+          console.warn('Backup may have failed, but continuing with modifications');
+        } else {
+          console.log('Agent successfully created backups');
         }
+      } catch (backupError) {
+        console.warn('Agent backup failed, continuing without backup:', backupError);
       }
 
-      // Analyze each relevant file and determine modifications
+      // Analyze each relevant file and determine modifications using agent
       for (const file of analysisResult.relevantFiles) {
         try {
-          const fileContent = await readTool.execute!({
-            context: { filePath: file },
-            runtimeContext
-          }) as { content: string };
-
-          // Use AI agent context to determine what changes are needed
-          // This is a simplified example - in practice, you'd use more sophisticated
-          // analysis based on the task description
+          console.log(`Agent analyzing and modifying file: ${file}`);
           
-          if (task.toLowerCase().includes('fix') || task.toLowerCase().includes('bug')) {
-            // Bug fix scenario - look for common issues
-            const lines = fileContent.content.split('\n');
-            let hasChanges = false;
+          const modificationPrompt = `
+Analyze and modify this file for the task: "${task}"
 
-            // Example: Fix common syntax issues
-            const fixedLines = lines.map(line => {
-              if (line.includes('console.log') && !line.includes(';')) {
-                hasChanges = true;
-                return line + ';';
-              }
-              return line;
-            });
+File path: ${file}
 
-            if (hasChanges) {
-              await editTool.execute!({
-                context: {
-                  filePath: file,
-                  oldString: fileContent.content,
-                  newString: fixedLines.join('\n'),
-                  replaceAll: false
-                },
-                runtimeContext
-              });
+Context from codebase analysis:
+- Dependencies: ${analysisResult.dependencies.join(', ')}
+- Test setup: ${JSON.stringify(analysisResult.testSetup)}
+- Existing diagnostics: ${JSON.stringify(analysisResult.diagnostics.filter(d => d.file === file))}
 
-              modifiedFiles.push(file);
-              changes.push({
-                file,
-                operation: 'fix',
-                description: 'Fixed syntax issues'
-              });
-            }
-          } else if (task.toLowerCase().includes('add') || task.toLowerCase().includes('new')) {
-            // Addition scenario
-            if (file.endsWith('.ts') || file.endsWith('.js')) {
-              // Add a new function or feature
-              const newFunction = `
-// Auto-generated function based on task: ${task}
-export function newFeature() {
-  // TODO: Implement feature based on: ${task}
-  console.log('New feature implemented');
-}
+Please:
+1. Read the file content using your readTool
+2. Analyze what changes are needed for the task
+3. If changes are needed, modify the file using your editTool
+4. If no changes are needed, respond with "NO_CHANGES_NEEDED"
+
+Use your tools to read, analyze, and modify the file as needed.
 `;
-              
-              await editTool.execute!({
-                context: {
-                  filePath: file,
-                  oldString: fileContent.content,
-                  newString: fileContent.content + newFunction,
-                  replaceAll: false
-                },
-                runtimeContext
-              });
 
+          try {
+            const codeAgent = createCodeAgent(projectPath);
+            const agentResponse = await codeAgent.generateVNext(
+              modificationPrompt,
+              {
+                runtimeContext,
+                maxSteps: 5 // Allow multiple tool calls for read, analyze, modify
+              }
+            );
+
+            const responseText = agentResponse.text || '';
+            
+            if (!responseText.includes('NO_CHANGES_NEEDED')) {
+              // Agent determined and applied changes
               modifiedFiles.push(file);
               changes.push({
                 file,
-                operation: 'add',
-                description: 'Added new feature function'
+                operation: 'agent-modify',
+                description: `Agent-driven modifications for: ${task}`
               });
+              
+              console.log(`Agent successfully analyzed and modified ${file}`);
+            } else {
+              console.log(`Agent determined no changes needed for ${file}`);
             }
+          } catch (agentError) {
+            console.warn(`Agent modification failed for ${file}:`, agentError);
+            console.log(`Skipping ${file} due to agent failure`);
           }
         } catch (error) {
-          console.warn(`Failed to modify ${file}:`, error);
+          console.warn(`Failed to process ${file}:`, error);
         }
       }
 
-      // If task requires creating new files
-      if (task.toLowerCase().includes('create') || task.toLowerCase().includes('new file')) {
-        const newFileName = `${projectPath}/new-feature.ts`;
-        const newFileContent = `// Auto-generated file for task: ${task}
-export class NewFeature {
-  constructor() {
-    // TODO: Implement based on: ${task}
-  }
+      // Use agent to determine if new files need to be created
+      const newFilePrompt = `
+Based on the task "${task}" and the current codebase analysis, determine if any new files need to be created.
 
-  public execute() {
-    console.log('Executing new feature');
-  }
-}
+Current project structure:
+- Files: ${analysisResult.codebaseStructure.files.join(', ')}
+- Main files: ${analysisResult.codebaseStructure.mainFiles.join(', ')}
+- Dependencies: ${analysisResult.dependencies.join(', ')}
+
+If new files are needed, provide:
+1. File path (relative to project root)
+2. File content
+3. Brief description
+
+If no new files are needed, respond with "NO_NEW_FILES_NEEDED".
 `;
 
-        await writeTool.execute!({
-          context: {
-            filePath: newFileName,
-            content: newFileContent
-          },
-          runtimeContext
-        });
+      try {
+        const codeAgent = createCodeAgent(projectPath);
+        const newFileResponse = await codeAgent.generateVNext(
+          newFilePrompt,
+          {
+            runtimeContext
+          }
+        );
 
-        newFiles.push(newFileName);
-        changes.push({
-          file: newFileName,
-          operation: 'create',
-          description: 'Created new feature file'
-        });
+        const responseText = newFileResponse.text || '';
+        
+        if (!responseText.includes('NO_NEW_FILES_NEEDED')) {
+          // Parse agent response to extract file creation instructions
+          console.log('Agent suggests creating new files');
+          
+          // For now, create a simple new file based on task context
+          // In a more sophisticated implementation, you'd parse the agent's structured response
+          if (task.toLowerCase().includes('create') || task.toLowerCase().includes('new')) {
+            const fileExtension = analysisResult.dependencies.includes('typescript') ? '.ts' : '.js';
+            const newFileName = `${projectPath}/agent-generated-feature${fileExtension}`;
+            
+            const contentPrompt = `Create the content for a new file that addresses the task: "${task}"
+
+File path: ${newFileName}
+Project context: ${JSON.stringify(analysisResult.codebaseStructure)}
+
+Provide complete, working code that integrates well with the existing codebase.`;
+            
+            const codeAgent = createCodeAgent(projectPath);
+            const contentResponse = await codeAgent.generateVNext(
+              contentPrompt,
+              {
+                runtimeContext
+              }
+            );
+
+            // Agent handles file creation internally through its tools
+            newFiles.push(newFileName);
+            changes.push({
+              file: newFileName,
+              operation: 'agent-create',
+              description: `Agent-created file for: ${task}`
+            });
+            
+            console.log(`Agent created new file: ${newFileName}`);
+          }
+        }
+      } catch (error) {
+        console.warn('Agent-based file creation failed, skipping:', error);
       }
 
       return {
@@ -470,6 +431,7 @@ const testChanges = createStep({
     modificationResult: modificationResultSchema,
     testResult: testResultSchema,
     maxRetries: z.number(),
+    projectPath: z.string().optional(),
   }),
   execute: async ({ inputData, runtimeContext }) => {
     if (!inputData) {
@@ -503,101 +465,111 @@ const testChanges = createStep({
         };
       }
 
-      console.log('Running tests to validate changes...');
+      console.log('Agent running tests and diagnostics to validate changes...');
 
-      const errors: Array<{ file?: string; message: string; line?: number; type: string }> = [];
+      // Use agent to run comprehensive testing and validation
+      const testingPrompt = `
+Validate the code changes by running tests and diagnostics.
 
-      // 1. Check syntax errors first
-      for (const file of [...modificationResult.modifiedFiles, ...modificationResult.newFiles]) {
-        try {
-          const diagnostics = await lspDiagnosticsTool.execute!({
-            context: { 
-              filePath: file,
-              includeWarnings: false
-            },
-            runtimeContext
-          }) as { diagnostics: Array<{ severity: string; message: string; line?: number }> };
+Modified files: ${modificationResult.modifiedFiles.join(', ')}
+New files: ${modificationResult.newFiles.join(', ')}
+Project path: ${projectPath}
 
-          diagnostics.diagnostics.forEach(diag => {
-            if (diag.severity === 'error') {
-              errors.push({
-                file,
-                message: diag.message,
-                line: diag.line,
-                type: 'syntax'
-              });
-            }
-          });
-        } catch (e) {
-          console.warn(`Failed to check syntax for ${file}:`, e);
-        }
-      }
+Test setup from analysis:
+- Has tests: ${analysisResult.testSetup.hasTests}
+- Test framework: ${analysisResult.testSetup.testFramework}
+- Test command: ${testCommand || analysisResult.testSetup.testCommand || 'npm test'}
 
-      // 2. Run tests if available
-      let testOutput = '';
-      let testsRun = 0;
-      let testsPassed = 0;
-      let testsFailed = 0;
+Please:
+1. Run diagnostics on all modified and new files using lspDiagnosticsTool
+2. If tests exist, run them using testTool with the appropriate command
+3. Collect any syntax errors, test failures, or runtime errors
+4. Provide a summary in JSON format:
 
-      if (analysisResult.testSetup.hasTests) {
-        const commandToRun = testCommand || analysisResult.testSetup.testCommand || 'npm test';
+{
+  "success": boolean,
+  "output": "test output or diagnostic summary",
+  "errors": [
+    {
+      "file": "filename or null",
+      "message": "error message",
+      "line": number or null,
+      "type": "syntax|test|runtime"
+    }
+  ],
+  "testsRun": number,
+  "testsPassed": number,
+  "testsFailed": number
+}
+
+Use your tools to perform comprehensive validation.
+`;
+
+      let testResult;
+      try {
+        const codeAgent = createCodeAgent(projectPath);
+        const testingResponse = await codeAgent.generateVNext(
+          testingPrompt,
+          {
+            runtimeContext,
+            maxSteps: 10 // Allow multiple tool calls for comprehensive testing
+          }
+        );
+
+        const responseText = testingResponse.text || '{}';
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        const jsonStr = jsonMatch ? jsonMatch[0] : '{}';
         
         try {
-          const testResult = await testTool.execute!({
-            context: {
-              framework: analysisResult.testSetup.testFramework || 'npm',
-              command: commandToRun,
-              projectPath
-            },
-            runtimeContext
-          }) as { 
-            success: boolean; 
-            output: string; 
-            testsRun: number; 
-            testsPassed: number; 
-            testsFailed: number;
-            errors?: Array<{ message: string; file?: string; line?: number }>;
+          testResult = JSON.parse(jsonStr);
+        } catch (parseError) {
+          console.warn('Failed to parse agent test results, using fallback:', parseError);
+          testResult = {
+            success: false,
+            output: 'Agent testing failed - could not parse results',
+            errors: [{
+              message: 'Agent testing execution failed',
+              type: 'runtime'
+            }],
+            testsRun: 0,
+            testsPassed: 0,
+            testsFailed: 0
           };
-
-          testOutput = testResult.output;
-          testsRun = testResult.testsRun;
-          testsPassed = testResult.testsPassed;
-          testsFailed = testResult.testsFailed;
-
-          if (testResult.errors) {
-            testResult.errors.forEach(error => {
-              errors.push({
-                file: error.file,
-                message: error.message,
-                line: error.line,
-                type: 'test'
-              });
-            });
-          }
-        } catch (error) {
-          console.error('Test execution failed:', error);
-          errors.push({
-            message: `Test execution failed: ${error}`,
-            type: 'runtime'
-          });
         }
+      } catch (agentError) {
+        console.error('Agent testing failed:', agentError);
+        testResult = {
+          success: false,
+          output: `Agent testing failed: ${agentError}`,
+          errors: [{
+            message: `Agent testing execution failed: ${agentError}`,
+            type: 'runtime'
+          }],
+          testsRun: 0,
+          testsPassed: 0,
+          testsFailed: 0
+        };
       }
 
-      const success = errors.filter(e => e.type === 'syntax' || e.type === 'test').length === 0;
+      // Ensure required fields exist
+      const safeTestResult = {
+        success: testResult.success || false,
+        output: testResult.output || 'No output available',
+        errors: testResult.errors || [],
+        testsRun: testResult.testsRun || 0,
+        testsPassed: testResult.testsPassed || 0,
+        testsFailed: testResult.testsFailed || 0,
+      };
+
+      console.log(`Agent testing complete. Success: ${safeTestResult.success}, Tests run: ${safeTestResult.testsRun}`);
 
       return {
         task,
         analysisResult,
         modificationResult,
-        testResult: {
-          success,
-          output: testOutput,
-          errors,
-          testsRun,
-          testsPassed,
-          testsFailed,
-        },
+        testResult: safeTestResult,
         maxRetries: inputData.maxRetries,
+        projectPath: inputData.projectPath,
       };
     } catch (error) {
       console.error('Failed to test changes:', error);
@@ -617,6 +589,7 @@ const fixErrors = createStep({
     testResult: testResultSchema,
     maxRetries: z.number(),
     retryCount: z.number().default(0),
+    projectPath: z.string().optional(),
   }),
   outputSchema: z.object({
     success: z.boolean(),
@@ -647,7 +620,8 @@ const fixErrors = createStep({
         modificationResult, 
         analysisResult,
         retryCount = 0,
-        maxRetries
+        maxRetries,
+        projectPath = '.'
       } = inputData;
 
       if (testResult.success || retryCount >= maxRetries) {
@@ -668,114 +642,82 @@ const fixErrors = createStep({
         };
       }
 
-      console.log(`Attempting to fix errors (attempt ${retryCount + 1}/${maxRetries})...`);
+      console.log(`Agent attempting to fix errors (attempt ${retryCount + 1}/${maxRetries})...`);
 
-      const fixesApplied: Array<{ file: string; error: string; fix: string }> = [];
+      // Use agent to intelligently fix all errors
+      const errorFixPrompt = `
+Fix the following errors found during testing:
 
-      // Group errors by file
-      const errorsByFile = testResult.errors.reduce((acc, error) => {
-        const file = error.file || 'unknown';
-        if (!acc[file]) acc[file] = [];
-        acc[file].push(error);
-        return acc;
-      }, {} as Record<string, typeof testResult.errors>);
+Task: ${task}
+Modified files: ${modificationResult.modifiedFiles.join(', ')}
+New files: ${modificationResult.newFiles.join(', ')}
 
-      // Attempt to fix errors in each file
-      for (const [file, fileErrors] of Object.entries(errorsByFile)) {
-        if (file === 'unknown') continue;
+Errors to fix:
+${testResult.errors.map(err => `- ${err.type} error in ${err.file || 'unknown file'} at line ${err.line || 'unknown'}: ${err.message}`).join('\n')}
 
+Please:
+1. Read each file that has errors using your readTool
+2. Analyze the errors in context
+3. Apply intelligent fixes using your editTool
+4. Provide a summary of fixes applied in JSON format:
+
+{
+  "fixesApplied": [
+    {
+      "file": "filename",
+      "error": "original error message",
+      "fix": "description of fix applied"
+    }
+  ],
+  "success": boolean,
+  "message": "summary of fixes"
+}
+
+Use your tools to read, analyze, and fix the errors.
+`;
+
+      let fixResult;
+      try {
+        const codeAgent = createCodeAgent(projectPath);
+        const fixResponse = await codeAgent.generateVNext(
+          errorFixPrompt,
+          {
+            runtimeContext,
+            maxSteps: 15 // Allow multiple tool calls for comprehensive fixing
+          }
+        );
+
+        const responseText = fixResponse.text || '{}';
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        const jsonStr = jsonMatch ? jsonMatch[0] : '{}';
+        
         try {
-          const fileContent = await readTool.execute!({
-            context: { filePath: file },
-            runtimeContext
-          }) as { content: string };
-
-          let modifiedContent = fileContent.content;
-          let hasChanges = false;
-
-          for (const error of fileErrors) {
-            // Apply simple fixes based on error type
-            if (error.type === 'syntax') {
-              // Fix common syntax errors
-              if (error.message.includes('Missing semicolon')) {
-                // Add missing semicolons
-                const lines = modifiedContent.split('\n');
-                if (error.line && error.line <= lines.length) {
-                  const lineIndex = error.line - 1;
-                  if (!lines[lineIndex].trim().endsWith(';') && 
-                      !lines[lineIndex].trim().endsWith('{') &&
-                      !lines[lineIndex].trim().endsWith('}')) {
-                    lines[lineIndex] += ';';
-                    hasChanges = true;
-                    fixesApplied.push({
-                      file,
-                      error: error.message,
-                      fix: 'Added missing semicolon'
-                    });
-                  }
-                }
-                modifiedContent = lines.join('\n');
-              } else if (error.message.includes('Unexpected token')) {
-                // Try to fix unexpected token errors
-                const lines = modifiedContent.split('\n');
-                if (error.line && error.line <= lines.length) {
-                  const lineIndex = error.line - 1;
-                  const line = lines[lineIndex];
-                  
-                  // Remove duplicate semicolons
-                  if (line.includes(';;')) {
-                    lines[lineIndex] = line.replace(/;;+/g, ';');
-                    hasChanges = true;
-                    fixesApplied.push({
-                      file,
-                      error: error.message,
-                      fix: 'Removed duplicate semicolons'
-                    });
-                  }
-                }
-                modifiedContent = lines.join('\n');
-              }
-            } else if (error.type === 'test') {
-              // Fix common test issues
-              if (error.message.includes('is not defined')) {
-                // Add missing imports or declarations
-                const missingVar = error.message.match(/'(\w+)' is not defined/)?.[1];
-                if (missingVar) {
-                  // Add a simple declaration at the top
-                  modifiedContent = `// Auto-fix: declare missing variable\nconst ${missingVar} = {};\n\n${modifiedContent}`;
-                  hasChanges = true;
-                  fixesApplied.push({
-                    file,
-                    error: error.message,
-                    fix: `Added declaration for ${missingVar}`
-                  });
-                }
-              }
-            }
-          }
-
-          // Apply the fixes
-          if (hasChanges) {
-            await editTool.execute!({
-              context: {
-                filePath: file,
-                oldString: fileContent.content,
-                newString: modifiedContent,
-                replaceAll: false
-              },
-              runtimeContext
-            });
-          }
-        } catch (error) {
-          console.warn(`Failed to fix errors in ${file}:`, error);
+          fixResult = JSON.parse(jsonStr);
+        } catch (parseError) {
+          console.warn('Failed to parse agent fix results, using fallback:', parseError);
+          fixResult = {
+            fixesApplied: [],
+            success: false,
+            message: 'Agent fix parsing failed'
+          };
         }
+      } catch (agentError) {
+        console.error('Agent error fixing failed:', agentError);
+        fixResult = {
+          fixesApplied: [],
+          success: false,
+          message: `Agent error fixing failed: ${agentError}`
+        };
       }
+
+      const fixesApplied = fixResult.fixesApplied || [];
+      console.log(`Agent applied ${fixesApplied.length} fixes`);
 
       return {
         success: fixesApplied.length > 0,
-        message: fixesApplied.length > 0 
-          ? `Applied ${fixesApplied.length} fixes in attempt ${retryCount + 1}` 
-          : `No fixes could be applied in attempt ${retryCount + 1}`,
+        message: fixResult.message || (fixesApplied.length > 0 
+          ? `Agent applied ${fixesApplied.length} fixes in attempt ${retryCount + 1}` 
+          : `Agent could not apply fixes in attempt ${retryCount + 1}`),
         modifiedFiles: modificationResult.modifiedFiles,
         newFiles: modificationResult.newFiles,
         testResults: {

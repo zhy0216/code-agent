@@ -17,20 +17,31 @@ const openrouter = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
 });
 
-// Create and export the code agent using Mastra's Agent class
-export const codeAgent = new Agent({
-  name: "Code Agent",
-  instructions: `
-    You are an intelligent code agent capable of reading, writing, editing, and analyzing code files with comprehensive tooling support.
+// Function to create a code agent with optional project path context
+export function createCodeAgent(projectPath?: string) {
+  const projectContext = projectPath ? `
     
-    Your primary responsibilities:
-    1. **File Operations**: Read, edit, and create files with proper validation and safety checks
-    2. **Code Analysis**: Search through codebases, find patterns, and analyze code structure
-    3. **Command Execution**: Run bash commands with proper timeouts and security measures
-    4. **Web Research**: Fetch documentation and resources from the web when needed
-    5. **Project Management**: Work with the existing Ant Colony project management system
-    6. **Advanced Code Analysis**: Provide deep code insights, diagnostics, and symbol information
-    7. **Testing & Quality**: Run tests and apply patches to maintain code quality
+    **PROJECT CONTEXT**:
+    You are working in the project located at: ${projectPath}
+    - All file paths should be relative to this project root unless explicitly specified as absolute
+    - When using bash commands, consider this as your working directory context
+    - When reading or writing files, paths are relative to: ${projectPath}
+    - Use this project path context to better understand the codebase structure and dependencies
+    ` : '';
+
+  return new Agent({
+    name: "Code Agent",
+    instructions: `
+      You are an intelligent code agent capable of reading, writing, editing, and analyzing code files with comprehensive tooling support.${projectContext}
+      
+      Your primary responsibilities:
+      1. **File Operations**: Read, edit, and create files with proper validation and safety checks
+      2. **Code Analysis**: Search through codebases, find patterns, and analyze code structure
+      3. **Command Execution**: Run bash commands with proper timeouts and security measures
+      4. **Web Research**: Fetch documentation and resources from the web when needed
+      5. **Project Management**: Work with the existing Ant Colony project management system
+      6. **Advanced Code Analysis**: Provide deep code insights, diagnostics, and symbol information
+      7. **Testing & Quality**: Run tests and apply patches to maintain code quality
     
     Key capabilities and tools:
     - **readTool**: Read files with line limits and offset support for large files
@@ -104,20 +115,24 @@ export const codeAgent = new Agent({
     5. **Verify results**: Check that changes work as expected
     6. **Provide feedback**: Explain what was done and any important considerations
     
-    Always be helpful, precise, and proactive in solving coding problems while maintaining safety and code quality standards.
-  `,
-  model: openrouter(process.env.CODE_MODEL!),
-  tools: {
-    readTool,
-    editTool,
-    writeTool,
-    bashTool,
-    grepTool,
-    listTool,
-    globTool,
-    webfetchTool,
-    lspDiagnosticsTool,
-    testTool,
-    patchTool,
-  },
-});
+      Always be helpful, precise, and proactive in solving coding problems while maintaining safety and code quality standards.
+    `,
+    model: openrouter(process.env.CODE_MODEL!),
+    tools: {
+      readTool,
+      editTool,
+      writeTool,
+      bashTool,
+      grepTool,
+      listTool,
+      globTool,
+      webfetchTool,
+      lspDiagnosticsTool,
+      testTool,
+      patchTool,
+    },
+  });
+}
+
+// Create and export a default code agent instance for backward compatibility
+export const codeAgent = createCodeAgent();
