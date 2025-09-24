@@ -125,7 +125,10 @@ Use your tools to:
 
 Provide only the JSON response, no additional text.`;
 
-      const codeAgent = createCodeAgent(projectPath);
+      // Set project path in runtime context
+      runtimeContext.set('projectPath', projectPath);
+      
+      const codeAgent = createCodeAgent();
       const analysisResponse = await codeAgent.generateVNext(
         analysisPrompt,
         {
@@ -246,7 +249,10 @@ Use your bash tool to:
 Return "BACKUP_COMPLETE" when done, or "BACKUP_FAILED" if there were issues.`;
 
       try {
-        const codeAgent = createCodeAgent(projectPath);
+        // Set project path in runtime context
+        runtimeContext.set('projectPath', projectPath);
+        
+        const codeAgent = createCodeAgent();
         const backupResponse = await codeAgent.generateVNext(
           backupPrompt,
           {
@@ -290,7 +296,10 @@ Use your tools to read, analyze, and modify the file as needed.
 `;
 
           try {
-            const codeAgent = createCodeAgent(projectPath);
+            // Set project path in runtime context
+            runtimeContext.set('projectPath', projectPath);
+            
+            const codeAgent = createCodeAgent();
             const agentResponse = await codeAgent.generateVNext(
               modificationPrompt,
               {
@@ -341,7 +350,10 @@ If no new files are needed, respond with "NO_NEW_FILES_NEEDED".
 `;
 
       try {
-        const codeAgent = createCodeAgent(projectPath);
+        // Set project path in runtime context
+        runtimeContext.set('projectPath', projectPath);
+        
+        const codeAgent = createCodeAgent();
         const newFileResponse = await codeAgent.generateVNext(
           newFilePrompt,
           {
@@ -368,7 +380,10 @@ Project context: ${JSON.stringify(analysisResult.codebaseStructure)}
 
 Provide complete, working code that integrates well with the existing codebase.`;
             
-            const codeAgent = createCodeAgent(projectPath);
+            // Set project path in runtime context
+            runtimeContext.set('projectPath', projectPath);
+            
+            const codeAgent = createCodeAgent();
             const contentResponse = await codeAgent.generateVNext(
               contentPrompt,
               {
@@ -507,7 +522,10 @@ Use your tools to perform comprehensive validation.
 
       let testResult;
       try {
-        const codeAgent = createCodeAgent(projectPath);
+        // Set project path in runtime context
+        runtimeContext.set('projectPath', projectPath);
+        
+        const codeAgent = createCodeAgent();
         const testingResponse = await codeAgent.generateVNext(
           testingPrompt,
           {
@@ -678,7 +696,10 @@ Use your tools to read, analyze, and fix the errors.
 
       let fixResult;
       try {
-        const codeAgent = createCodeAgent(projectPath);
+        // Set project path in runtime context
+        runtimeContext.set('projectPath', projectPath);
+        
+        const codeAgent = createCodeAgent();
         const fixResponse = await codeAgent.generateVNext(
           errorFixPrompt,
           {
