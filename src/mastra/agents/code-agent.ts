@@ -126,9 +126,13 @@ export const codeAgent = new Agent({
     grepTool,
     listTool,
     globTool,
-    webfetchTool,
     lspDiagnosticsTool,
     testTool,
     patchTool,
   },
 });
+
+// Backward-compatible factory to align with workflow usage
+export function createCodeAgent() {
+  return codeAgent;
+}
