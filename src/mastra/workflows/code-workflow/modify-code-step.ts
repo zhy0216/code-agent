@@ -10,7 +10,7 @@ export const modifyCode = createStep({
   description: 'Modify the code based on the task and analysis results',
   inputSchema: z.object({
     task: z.string(),
-    analysisResult: analysisResultSchema,
+    analysisResult: z.string(), // Simple text from analysis agent
     projectPath: z.string().optional(),
     maxRetries: z.number(),
     testCommand: z.string().optional(),
@@ -18,7 +18,7 @@ export const modifyCode = createStep({
   }),
   outputSchema: z.object({
     task: z.string(),
-    analysisResult: analysisResultSchema,
+    analysisResult: z.string(), // Simple text from analysis agent
     modificationResult: modificationResultSchema,
     projectPath: z.string().optional(),
     maxRetries: z.number(),
@@ -50,13 +50,8 @@ Based on the analysis, implement the following task:
 Task: ${task}
 Project path: ${projectPath}
 
-Codebase Analysis:
-- Relevant files: ${analysisResult.relevantFiles.join(', ')}
-- Dependencies: ${analysisResult.dependencies.join(', ')}
-- Main files: ${analysisResult.codebaseStructure.mainFiles.join(', ')}
-
-Existing diagnostics to consider:
-${analysisResult.diagnostics.map(d => `- ${d.severity} in ${d.file}: ${d.message}`).join('\n')}
+Analysis Result:
+${analysisResult}
 
 Please:
 1. Read the relevant files to understand the current implementation
